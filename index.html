@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbxVNKayFHk_gOq0IunJRUEW8u5aVSETJDrQAHRGYVHmLQkYRXCSnjOBBK9NpXBu3L8NBA/exec";
+</script>
+
+<style>
+.export-btn {
+  position: fixed;
+  bottom: 25px;
+  right: 25px;
+  background: #2f80ed;
+  color: white;
+  border: none;
+  padding: 12px 18px;
+  border-radius: 50px;
+  font-weight: bold;
+  cursor: pointer;
+  z-index: 9999;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: #f5f6fa;
+  margin: 0;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px,1fr));
+  gap: 20px;
+}
+
+.card {
+  background: white;
+  border-radius: 12px;
+  padding: 15px;
+  text-align: center;
+}
+
+.card img {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.header {
+  background: linear-gradient(135deg, #2f80ed, #56ccf2);
+  color: white;
+  padding: 20px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.filters button {
+  padding: 8px 12px;
+  border: none;
+  background: #2f80ed;
+  color: white;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.filters button.active {
+  background: #1c5dc9;
+}
+
+#loading {
+  display: none;
+  text-align: center;
+  margin: 20px;
+}
+
+.footer {
+  margin-top: auto;
+  text-align: center;
+  padding: 10px;
+  background: #1e293b;
+  color: white;
+}
+</style>
+</head>
+
+<body>
+
+<button class="export-btn" onclick="exportPDF()">📄 Export PDF</button>
+
+<div class="header">
+  <h2>KPC | Dormitory Storage</h2>
+</div>
+
+<div class="filters" id="filters"></div>
+
+<div id="loading">กำลังโหลด...</div>
+
+<div class="grid" id="list"></div>
+
+<script>
+
+// ================== โหลด filters ==================
+function loadFilters(){
+  fetch(API_URL + "?action=getCategories")
+    .then(res => res.json())
+    .then(categories=>{
+      let html = `<button class="active" onclick="loadData('All', this)">All</button>`;
+      categories.forEach(cat=>{
+        html += `<button onclick="loadData('${cat}', this)">${cat}</button>`;
+      });
+      document.getElementById("filters").innerHTML = html;
+    })
+    .catch(()=> alert("โหลด category ไม่สำเร็จ"));
+}
+
+// ================== โหลดข้อมูล ==================
+function loadData(category="All", btn=null){
+
+  document.querySelectorAll(".filters button").forEach(b=>b.classList.remove("active"));
+  if(btn) btn.classList.add("active");
+
+  document.getElementById("loading").style.display = "block";
+
+  fetch(API_URL + "?action=getData&category=" + encodeURIComponent(category))
+    .then(res => res.json())
+    .then(data=>{
+
+      let html = "";
+
+      if(!data.length){
+        html = "<p>ไม่มีข้อมูล</p>";
+      } else {
+
+        data.forEach(item=>{
+          const row = item.data;
+          const realRow = item.rowNumber;
+
+          html += `
+          <div class="card">
+            ${row[1] ? `<img src="${row[1]}">` : `<div style="height:160px;background:#eee;display:flex;align-items:center;justify-content:center;">ไม่มีรูป</div>`}
+            <div><b>${row[0]}</b></div>
+            <div>${row[3]} ชิ้น (กล่อง ${row[2]})</div>
+
+            <button onclick="editItem('${row[7]}')">แก้ไข</button>
+            <button onclick="deleteItem(${realRow})">ลบ</button>
+          </div>
+          `;
+        });
+      }
+
+      html += `
+      <div class="card" onclick="goAdd()" style="cursor:pointer;background:#eef;">
+        + เพิ่มอุปกรณ์
+      </div>
+      `;
+
+      document.getElementById("list").innerHTML = html;
+      document.getElementById("loading").style.display = "none";
+
+    })
+    .catch(()=>{
+      document.getElementById("loading").style.display = "none";
+      alert("โหลดข้อมูลไม่สำเร็จ");
+    });
+}
+
+// ==================
+function editItem(id){
+  window.location.href = "form.html?mode=edit&id=" + id;
+}
+
+function goAdd(){
+  window.location.href = "form.html?mode=add";
+}
+
+// ================== delete ==================
+function deleteItem(row){
+  if(!confirm("ลบใช่ไหม")) return;
+
+  fetch(API_URL, {
+    method: "POST",
+    body: JSON.stringify({ action:"delete", row })
+  })
+  .then(res => res.json())
+  .then(()=> loadData())
+  .catch(()=> alert("ลบไม่สำเร็จ"));
+}
+
+// ==================
+function exportPDF(){
+  window.open(API_URL + "?export=pdf", "_blank");
+}
+
+// ==================
+window.onload = ()=>{
+  loadFilters();
+  loadData();
+};
+
+</script>
+
+<div class="footer">
+  Data Support
+</div>
+
+</body>
+</html>

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: linear-gradient(135deg, #eef2f7, #f8fbff);
+      margin: 0;
+      padding: 40px 20px;
+      display: flex;
+      justify-content: center;
+    }
+    .form-card {
+      width: 100%;
+      max-width: 520px;
+      background: #ffffff;
+      padding: 30px;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    }
+    h2 { text-align: center; color: #2f80ed; }
+    .form-group { margin-bottom: 18px; display: flex; flex-direction: column; }
+    input, select {
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #ddd;
+    }
+    #preview { width:100%; margin-top:10px; display:none; }
+    button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: none;
+      background: #2f80ed;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #999;
+      cursor: not-allowed;
+    }
+    .back-link { display:block; text-align:center; margin-top:20px; }
+    #saving {
+      position: fixed; top:0; left:0; width:100%; height:100%;
+      display:none; justify-content:center; align-items:center;
+      background: rgba(255,255,255,0.9);
+      font-size: 20px;
+      font-weight: bold;
+      color: #2f80ed;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="form-card">
+  <h2 id="form-title">เพิ่มข้อมูลอุปกรณ์</h2>
+
+  <form id="form">
+    <div class="form-group">
+      <label>กล่อง</label>
+      <select id="category"></select>
+    </div>
+
+    <div class="form-group">
+      <input type="text" id="newcategory" placeholder="กล่องใหม่">
+    </div>
+
+    <div class="form-group">
+      <input type="text" id="name" placeholder="ชื่ออุปกรณ์" required>
+    </div>
+
+    <div class="form-group">
+      <input type="number" id="qty" placeholder="จำนวน" required>
+    </div>
+
+    <div class="form-group">
+      <input type="file" id="image" accept="image/*">
+      <img id="preview">
+    </div>
+
+    <button type="submit">บันทึก</button>
+  </form>
+
+  <a class="back-link" href="index.html">← กลับ</a>
+</div>
+
+<div id="saving">กำลังบันทึก...</div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbxVNKayFHk_gOq0IunJRUEW8u5aVSETJDrQAHRGYVHmLQkYRXCSnjOBBK9NpXBu3L8NBA/exec";
+
+// ================== อ่าน mode ==================
+const params = new URLSearchParams(window.location.search);
+const mode = params.get("mode");
+const id = params.get("id");
+
+let editRow = null;
+
+// ================== โหลด category ==================
+function loadCategories(){
+  fetch(API_URL + "?action=getCategories")
+    .then(res => res.json())
+    .then(data => {
+      const select = document.getElementById("category");
+      select.innerHTML = "";
+
+      data.forEach(cat=>{
+        const opt = document.createElement("option");
+        opt.value = cat;
+        opt.textContent = cat;
+        select.appendChild(opt);
+      });
+
+      if(mode === "edit" && id){
+        document.getElementById("form-title").innerText = "แก้ไขข้อมูล";
+        editRow = id;
+        loadItem();
+      }
+    })
+    .catch(()=> alert("โหลด category ไม่สำเร็จ"));
+}
+
+// ================== โหลด item ==================
+function loadItem(){
+  fetch(API_URL + "?action=getItem&id=" + id)
+    .then(res => res.json())
+    .then(data => {
+      if(!data) return alert("ไม่พบข้อมูล");
+
+      document.getElementById("name").value = data[0] || "";
+      document.getElementById("qty").value = data[3] || "";
+      document.getElementById("category").value = data[2] || "";
+
+      if(data[1]){
+        const preview = document.getElementById("preview");
+        preview.src = data[1];
+        preview.style.display = "block";
+      }
+    })
+    .catch(()=> alert("โหลดข้อมูลไม่สำเร็จ"));
+}
+
+// ================== preview รูป ==================
+document.getElementById("image").addEventListener("change", function(){
+  const file = this.files[0];
+  if(!file) return;
+
+  const reader = new FileReader();
+  reader.onload = e=>{
+    const preview = document.getElementById("preview");
+    preview.src = e.target.result;
+    preview.style.display = "block";
+  };
+  reader.readAsDataURL(file);
+});
+
+// ================== submit ==================
+document.getElementById("form").addEventListener("submit", function(e){
+  e.preventDefault();
+
+  const saving = document.getElementById("saving");
+  const btn = document.querySelector("button");
+
+  saving.style.display = "flex";
+  btn.disabled = true;
+
+  const file = document.getElementById("image").files[0];
+  const name = document.getElementById("name").value.trim();
+  const qty = document.getElementById("qty").value;
+  const newcat = document.getElementById("newcategory").value.trim();
+  const category = newcat || document.getElementById("category").value;
+
+  if(!category){
+    alert("กรุณาเลือกกล่อง");
+    saving.style.display = "none";
+    btn.disabled = false;
+    return;
+  }
+
+  function send(imageData, imageName){
+    const payload = {
+      action: mode === "edit" ? "edit" : "add",
+      id: editRow,
+      name,
+      imageData: imageData || undefined,
+      imageName,
+      category,
+      qty
+    };
+
+    fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    })
+    .then(res => res.json())
+    .then(()=>{
+      saving.style.display = "none";
+      btn.disabled = false;
+      alert("บันทึกสำเร็จ");
+      window.location.href = "index.html";
+    })
+    .catch(err=>{
+      saving.style.display = "none";
+      btn.disabled = false;
+      alert("Error: " + err.message);
+    });
+  }
+
+  if(file){
+    const reader = new FileReader();
+    reader.onload = ()=> send(reader.result, file.name);
+    reader.readAsDataURL(file);
+  } else {
+    send(null, null);
+  }
+});
+
+// ==================
+loadCategories();
+</script>
+
+</body>
+</html>
